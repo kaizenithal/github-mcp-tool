@@ -184,9 +184,11 @@ def list_dir(repo, path, ref=None):
     return text_json(call("get_file_contents", args))
 
 
-def blob_sha(data):
-    """The checksum git and GitHub give a file with these contents."""
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+def blob_sha(data, like=None):
+    """The checksum git and GitHub give a file with these contents. Repositories in git's SHA-256
+    object format use 64-character checksums: pass the checksum being compared with as `like`."""
+    algo = hashlib.sha256 if like and len(like) == 64 else hashlib.sha1
+    return algo(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def raw_file(repo, ref, path, sha=None):
@@ -207,7 +209,7 @@ def raw_file(repo, ref, path, sha=None):
             if "404" in problem:
                 break  # not there, or not readable: trying again will not change that
             continue
-        if sha and blob_sha(proc.stdout) != sha:
+        if sha and blob_sha(proc.stdout, sha) != sha:
             problem = f"the download does not match its git checksum {sha}"
             continue
         return proc.stdout
@@ -259,14 +261,14 @@ def skipped(path, skip):
     return any(part in skip for part in path.split("/")[:-1])
 
 
-def local_sha(path):
+def local_sha(path, like=None):
     """The git checksum of what is at a local path, or None if nothing is. A symbolic link's
     checksum is that of the path it points to, as in git."""
     try:
         if os.path.islink(path):
-            return blob_sha(os.readlink(path).encode())
+            return blob_sha(os.readlink(path).encode(), like)
         with open(path, "rb") as fh:
-            return blob_sha(fh.read())
+            return blob_sha(fh.read(), like)
     except OSError:
         return None
 
@@ -351,7 +353,7 @@ def cmd_pull(a):
     # A file already there is left alone if it is identical, or with --missing-only whatever it holds.
     fetch = {f: e for f, e in wanted.items()
              if not (os.path.exists(os.path.join(out, f)) if a.missing_only
-                     else local_sha(os.path.join(out, f)) == e["sha"])}
+                     else local_sha(os.path.join(out, f), e["sha"]) == e["sha"])}
     failed = download(a.repo, commit, fetch, out)
     print(f"pulled {len(fetch) - len(failed)} files into {out} ({len(wanted) - len(fetch)} already there)")
     for p in unknown:
@@ -433,7 +435,7 @@ def cmd_clone(a):
     files = repo_files(a.repo, commit)
     name = a.branch or "the default branch"
     # After an interrupted run, files already fetched and intact are not fetched again.
-    fetch = {f: e for f, e in files.items() if local_sha(os.path.join(work, f)) != e["sha"]}
+    fetch = {f: e for f, e in files.items() if local_sha(os.path.join(work, f), e["sha"]) != e["sha"]}
     print(f"{len(files)} files in {a.repo} on {name} at {commit[:10]}; fetching {len(fetch)}.", flush=True)
     os.makedirs(work, exist_ok=True)
     failed = download(a.repo, commit, fetch, work)
@@ -539,7 +541,7 @@ def cmd_status(a):
     listed = git(work, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout.split("\0")
     here = {p for p in listed if p and os.path.lexists(os.path.join(work, p))}
     added = sorted(here - set(then))
-    modified = sorted(p for p in here & set(then) if local_sha(os.path.join(work, p)) != then[p])
+    modified = sorted(p for p in here & set(then) if local_sha(os.path.join(work, p), then[p]) != then[p])
     deleted = sorted(p for p in then if not os.path.lexists(os.path.join(work, p)))
     for mark, paths in (("A", added), ("M", modified), ("D", deleted)):
         for p in paths:
