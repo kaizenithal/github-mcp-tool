@@ -135,7 +135,7 @@ The examples write `gh` for `python3 ~/gh-mcp/gh_mcp.py`.
 
 ## Testing the tool
 
-`bash tests/sync_scenarios.sh` runs `clone`, `sync` and `status` through a dozen situations against a stand-in for GitHub (`tests/mock_github.py`): a folder on disk plays the branch. It needs no token and makes no requests. Run it after changing anything in `clone`, `sync`, `status` or the way files are written.
+`bash tests/sync_scenarios.sh` runs `clone`, `sync` and `status` through a dozen situations, including a SHA-256 repository, against a stand-in for GitHub (`tests/mock_github.py`): a folder on disk plays the branch. It needs no token and makes no requests. Run it after changing anything in `clone`, `sync`, `status` or the way files are written.
 
 ## Limits
 
@@ -145,7 +145,7 @@ The examples write `gh` for `python3 ~/gh-mcp/gh_mcp.py`.
 - **`push` commits ordinary files.** The server gives every file it commits the plain file mode, so a script pushed this way is not marked executable on GitHub, and a symbolic link becomes a file. Set those on GitHub or from a real clone.
 - **`push` adds and changes files; it does not delete.** Delete with `rm`.
 - **Submodules are not copied.** They are other repos.
-- **Every download is checked** against the file's git checksum and retried if it does not match. If a file can't be fetched, the command lists it and exits with an error.
+- **Every download is checked** against the file's git checksum (SHA-1, or SHA-256 in a repository using git's SHA-256 object format) and retried if it does not match. If a file can't be fetched, the command lists it and exits with an error.
 - **Very large repos.** GitHub cuts a listing short above about 100,000 files. The tool reports that instead of copying part of a repo.
 - **No tags or releases.** Create those on GitHub.
 - **It depends on GitHub's hosted MCP server and on `raw.githubusercontent.com` accepting the token.** If GitHub changes either, this script needs updating.

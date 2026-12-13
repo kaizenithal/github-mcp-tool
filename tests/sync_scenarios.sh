@@ -74,4 +74,14 @@ fresh; rm $T/w/b; lc "mine"; rm $T/src/b; echo "c v2" > $T/src/c; echo "c v2" > 
 check "sync refuses while uncommitted" "! $G sync $T/w >/dev/null 2>&1"; lc "wip"
 out="$($G sync $T/w 2>&1)"; rc=$?; check "sync succeeds after committing" "[ $rc -eq 0 ]"; check "tree clean" clean
 check "status shows nothing" "$G status $T/w | grep -q 'Nothing differs'"
+echo "13. a repository in git's SHA-256 object format"
+g=$T/g256; rm -rf $g; git init -q --object-format=sha256 $g; printf 'x\0y\n' > $g/f
+check "checksums match git's" "[ \"\$(python3 -c 'import sys; sys.path.insert(0, \"$TOOL_DIR\"); import gh_mcp; print(gh_mcp.blob_sha(open(\"$g/f\", \"rb\").read(), \"0\" * 64))')\" = \"\$(git -C $g hash-object f)\" ]"
+export MOCK_SHA256=1; fresh
+check "status shows nothing after clone" "$G status $T/w | grep -q 'Nothing differs'"
+rm -rf $T/w2; cp -r $T/src $T/w2  # as if a clone had been interrupted after fetching every file
+check "a resumed clone fetches nothing" "$G clone $T/w2 2>&1 | grep -q 'fetching 0'"
+echo "c v2" > $T/src/c; out="$($G sync $T/w 2>&1)"; rc=$?
+check "sync succeeds" "[ $rc -eq 0 ]"; check "c updated" "grep -q 'c v2' $T/w/c"; check "tree clean" clean
+check "status shows nothing after sync" "$G status $T/w | grep -q 'Nothing differs'"; unset MOCK_SHA256
 exit $fail
